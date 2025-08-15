@@ -1,0 +1,138 @@
+﻿<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR Kod Generator — Pro Edition</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <style>
+    body{font-family:sans-serif;margin:0;background:#0b0c10;color:#e5e7eb}
+    .container{max-width:1000px;margin:auto;padding:20px}
+    h1{font-size:22px;margin-bottom:10px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:#121418;border:1px solid #1f2430;border-radius:14px}
+    .card h2{margin:0;padding:12px;border-bottom:1px solid #1f2430;font-size:16px}
+    .content{padding:12px}
+    .field{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+    label{font-size:12px;color:#9aa3af}
+    input,select,textarea,button{padding:10px;border-radius:10px;border:1px solid #2a3244;background:#0f1320;color:#e5e7eb}
+    textarea{resize:vertical;min-height:80px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .buttons{display:flex;flex-wrap:wrap;gap:10px}
+    button{cursor:pointer;background:linear-gradient(180deg,#1b2140,#12192d);border:1px solid #2a3556}
+    button.primary{background:linear-gradient(180deg,#7c3aed,#5b21b6);border-color:#6d28d9}
+    .pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#101524;border:1px solid #1e2741;font-size:12px}
+    canvas,svg{max-width:100%;height:auto}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <h1>QR Kod Generator — Pro Edition</h1>
+    <div class="grid">
+      <section class="card">
+        <h2>Postavke</h2>
+        <div class="content">
+          <div class="field">
+            <label>Tip QR koda</label>
+            <select id="qrType">
+              <option value="url">URL / Tekst</option>
+              <option value="wifi">Wi‑Fi</option>
+              <option value="paypal">PayPal</option>
+              <option value="crypto">Crypto (TRC20)</option>
+              <option value="vcard">vCard</option>
+              <option value="sms">SMS</option>
+              <option value="email">Email</option>
+            </select>
+          </div>
+
+          <div id="pane-url" class="pane">
+            <div class="field"><label>URL / Tekst</label><textarea id="urlInput"></textarea></div>
+          </div>
+          <div id="pane-wifi" class="pane" style="display:none">
+            <div class="row">
+              <div class="field"><label>SSID</label><input id="wifiSsid"></div>
+              <div class="field"><label>Lozinka</label><input id="wifiPass"></div>
+            </div>
+            <div class="field"><label>Sigurnost</label><select id="wifiType"><option>WPA</option><option>WEP</option><option>nopass</option></select></div>
+          </div>
+          <div id="pane-paypal" class="pane" style="display:none">
+            <div class="field"><label>PayPal.me korisnik</label><input id="ppUser"></div>
+            <div class="field"><label>Iznos</label><input id="ppAmount" type="number" step="0.01"></div>
+          </div>
+          <div id="pane-crypto" class="pane" style="display:none">
+            <div class="field"><label>Wallet (TRC20)</label><input id="cAddress" value="TPkooXCuri9znor3RDErMM7gPUmaCTz5MJ"></div>
+            <div class="field"><label>Iznos (opciono)</label><input id="cAmount" type="number" step="0.01"></div>
+          </div>
+          <div id="pane-vcard" class="pane" style="display:none">
+            <div class="field"><label>Ime</label><input id="vcName"></div>
+            <div class="field"><label>Telefon</label><input id="vcPhone"></div>
+            <div class="field"><label>Email</label><input id="vcEmail"></div>
+          </div>
+          <div id="pane-sms" class="pane" style="display:none">
+            <div class="field"><label>Broj</label><input id="smsNumber"></div>
+            <div class="field"><label>Poruka</label><textarea id="smsMsg"></textarea></div>
+          </div>
+          <div id="pane-email" class="pane" style="display:none">
+            <div class="field"><label>Primaoc</label><input id="emTo"></div>
+            <div class="field"><label>Naslov</label><input id="emSubj"></div>
+            <div class="field"><label>Poruka</label><textarea id="emBody"></textarea></div>
+          </div>
+
+          <div class="buttons">
+            <button id="btnGenerate" class="primary">Generiši</button>
+            <button id="btnPng" disabled>PNG</button>
+            <button id="btnSvg" disabled>SVG</button>
+            <button id="btnCopy" disabled>Kopiraj payload</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Pregled</h2>
+        <div class="content" id="qrMount" style="display:grid;place-items:center"></div>
+      </section>
+    </div>
+  </div>
+<script>
+(function(){
+  const el=id=>document.getElementById(id);
+  const qrType=el('qrType');
+  const panes={url:el('pane-url'),wifi:el('pane-wifi'),paypal:el('pane-paypal'),crypto:el('pane-crypto'),vcard:el('pane-vcard'),sms:el('pane-sms'),email:el('pane-email')};
+  let lastPayload='',lastCanvas=null,lastSvg=null;
+
+  function paneSwitch(){Object.values(panes).forEach(p=>p.style.display='none');(panes[qrType.value]||panes.url).style.display='block';}
+  qrType.addEventListener('change',paneSwitch);
+
+  function payload(){
+    switch(qrType.value){
+      case 'wifi':return `WIFI:T:${el('wifiType').value};S:${el('wifiSsid').value};P:${el('wifiPass').value};;`;
+      case 'paypal':return `https://paypal.me/${el('ppUser').value}/${el('ppAmount').value}`;
+      case 'crypto':return el('cAddress').value+(el('cAmount').value?`?amount=${el('cAmount').value}`:'');
+      case 'vcard':return `BEGIN:VCARD\nVERSION:3.0\nFN:${el('vcName').value}\nTEL:${el('vcPhone').value}\nEMAIL:${el('vcEmail').value}\nEND:VCARD`;
+      case 'sms':return `SMSTO:${el('smsNumber').value}:${el('smsMsg').value}`;
+      case 'email':return `MATMSG:TO:${el('emTo').value};SUB:${el('emSubj').value};BODY:${el('emBody').value};;`;
+      default:return el('urlInput').value;
+    }
+  }
+
+  async function generate(){
+    lastPayload=payload();
+    const canvas=document.createElement('canvas');
+    await QRCode.toCanvas(canvas,lastPayload,{width:512,errorCorrectionLevel:'H'});
+    lastCanvas=canvas;lastSvg=await QRCode.toString(lastPayload,{type:'svg',width:512,errorCorrectionLevel:'H'});
+    el('qrMount').innerHTML='';el('qrMount').appendChild(canvas);
+    el('btnPng').disabled=false;el('btnSvg').disabled=false;el('btnCopy').disabled=false;
+  }
+
+  el('btnGenerate').addEventListener('click',generate);
+  el('btnPng').addEventListener('click',()=>{if(lastCanvas){const a=document.createElement('a');a.download='qr.png';a.href=lastCanvas.toDataURL();a.click();}});
+  el('btnSvg').addEventListener('click',()=>{if(lastSvg){const blob=new Blob([lastSvg],{type:'image/svg+xml'});const a=document.createElement('a');a.download='qr.svg';a.href=URL.createObjectURL(blob);a.click();}});
+  el('btnCopy').addEventListener('click',()=>{if(lastPayload){navigator.clipboard.writeText(lastPayload);}});
+
+  paneSwitch();
+})();
+</script>
+</body>
+</html>
